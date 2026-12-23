@@ -26,7 +26,7 @@ Rules:
 
 def inspect_screen(page, errors):
     img_bytes = page.screenshot(type="jpeg", quality=75)
-    models_to_try = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash-lite"]
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
     last_err = None
 
     for attempt in range(3):
