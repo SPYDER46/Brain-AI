@@ -14,18 +14,20 @@ jobs:
           python-version: '3.11'
       - name: Install dependencies & Chromium
         run: |
-          pip install playwright google-genai requests
+          pip install playwright google-genai requests pillow
           playwright install chromium --with-deps
       - name: Run 50-game agent check
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_BOT_TOKEN: ${{ vars.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
         run: python check_games.py
-      - name: Upload failure screenshots & CSV report
+      - name: Upload screenshots & CSV report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: webgl-health-report
           path: |
             daily_report.csv
-            failures/
+            daily_proof_grid.jpg
+            screenshots/
