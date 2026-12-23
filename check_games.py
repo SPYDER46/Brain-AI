@@ -1,9 +1,10 @@
-import os, csv, json, time, base64, requests
+import os, csv, json, time, requests
 from concurrent.futures import ThreadPoolExecutor
 from playwright.sync_api import sync_playwright
-from openai import OpenAI
+from google import genai
+from google.genai import types
 
-client = OpenAI()
+client = genai.Client()  # Automatically reads GEMINI_API_KEY from environment
 SLACK_WEBHOOK = os.environ.get("SLACK_WEBHOOK_URL")
 
 SYSTEM_PROMPT = """
@@ -21,19 +22,20 @@ Rules:
 """
 
 def inspect_screen(page, errors):
-    img_b64 = base64.b64encode(page.screenshot(type="jpeg", quality=75)).decode()
-    res = client.chat.completions.create(
-        model="gpt-4o-mini",
-        response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": [
-                {"type": "text", "text": f"Console/Network Errors: {errors[:5]}"},
-                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}}
-            ]}
-        ]
+    img_bytes = page.screenshot(type="jpeg", quality=75)
+    res = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=[
+            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+            f"Console/Network Errors: {errors[:5]}"
+        ],
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            response_mime_type="application/json",
+            temperature=0.1,
+        )
     )
-    return json.loads(res.choices[0].message.content)
+    return json.loads(res.text)
 
 def check_single_game(game):
     name, url = game["name"], game["url"]
@@ -96,13 +98,11 @@ def main():
 
     failures = [r for r in results if r["status"] != "PASS"]
     
-    # Save daily CSV report (can also push directly to Google Sheets via gspread)
     with open("daily_report.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=["name", "url", "status", "reason", "seconds"])
         writer.writeheader()
         writer.writerows(results)
 
-    # Alert Slack if any game failed
     if failures and SLACK_WEBHOOK:
         lines = [f"• *{f['name']}*: {f['reason']} (<{f['url']}|Link>)" for f in failures]
         requests.post(SLACK_WEBHOOK, json={

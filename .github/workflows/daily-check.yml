@@ -14,11 +14,11 @@ jobs:
           python-version: '3.11'
       - name: Install dependencies & Chromium
         run: |
-          pip install playwright openai requests
+          pip install playwright google-genai requests
           playwright install chromium --with-deps
       - name: Run 50-game agent check
         env:
-          OPENAI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: python check_games.py
       - name: Upload failure screenshots & CSV report
