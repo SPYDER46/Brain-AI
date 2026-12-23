@@ -26,19 +26,30 @@ Rules:
 
 def inspect_screen(page, errors):
     img_bytes = page.screenshot(type="jpeg", quality=75)
-    res = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=[
-            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
-            f"Console/Network Errors: {errors[:5]}"
-        ],
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-            temperature=0.1,
-        )
-    )
-    return json.loads(res.text)
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash-lite"]
+    last_err = None
+
+    for attempt in range(3):
+        model_name = models_to_try[attempt % len(models_to_try)]
+        try:
+            res = client.models.generate_content(
+                model=model_name,
+                contents=[
+                    types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+                    f"Console/Network Errors: {errors[:5]}"
+                ],
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    temperature=0.1,
+                )
+            )
+            return json.loads(res.text)
+        except Exception as e:
+            last_err = e
+            time.sleep(3 * (attempt + 1))
+
+    raise last_err
 
 def upload_to_slack(file_path, comment):
     if not (SLACK_BOT_TOKEN and SLACK_CHANNEL_ID and os.path.exists(file_path)):
