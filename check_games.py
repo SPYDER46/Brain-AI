@@ -4,6 +4,7 @@ from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 from google import genai
 from google.genai import types
+from urllib.parse import urljoin
 
 client = genai.Client()  # Automatically reads GEMINI_API_KEY from environment
 SLACK_BOT_TOKEN = os.environ.get("SLACK_BOT_TOKEN")
@@ -46,7 +47,7 @@ def upload_to_slack(file_path, comment):
 
     headers = {"Authorization": f"Bearer {SLACK_BOT_TOKEN}"}
     size = os.path.getsize(file_path)
-    base = "https://slack.com" + "/api/"
+    base = urljoin("https://slack.com", "/api/")
 
 
     # 1. Get upload URL
