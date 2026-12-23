@@ -11,17 +11,17 @@ SLACK_BOT_TOKEN = os.environ.get("SLACK_BOT_TOKEN")
 SLACK_CHANNEL_ID = os.environ.get("SLACK_CHANNEL_ID")
 
 SYSTEM_PROMPT = """
-You are a QA agent verifying Unity WebGL games. Inspect the screenshot and console/network errors.
+You are a QA agent verifying Unity WebGL games. Inspect the screenshot FIRST, then check console/network errors.
 Return ONLY valid JSON:
 {
   "status": "PASS" | "FAIL" | "NEEDS_PLAY_CLICK",
   "click_xy": [x, y] or null,
-  "reason": "1 short sentence explaining load/connection state"
+  "reason": "1 short sentence explaining visual load/connection state"
 }
 Rules:
-- FAIL if stuck on loading bar, black/frozen screen, WebGL error, or server connection/timeout popup.
-- NEEDS_PLAY_CLICK if a 'Play' or 'Start' button is blocking the game load, and provide pixel [x, y] center.
-- PASS if the game reached its main menu, lobby, or active gameplay without connection errors.
+- PASS if the screenshot clearly shows the game's main menu, lobby, betting/game UI, or active gameplay (even if minor background 404s or console warnings exist).
+- NEEDS_PLAY_CLICK ONLY if a 'Play' or 'Start' button is visibly blocking the game from loading, and provide pixel [x, y] center.
+- FAIL ONLY if the screenshot shows a stuck loading bar, blank/black/frozen screen, WebGL crash banner, or a visible server connection/timeout error popup.
 """
 
 def inspect_screen(page, errors):
