@@ -24,7 +24,7 @@ Rules:
 def inspect_screen(page, errors):
     img_bytes = page.screenshot(type="jpeg", quality=75)
     res = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=[
             types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
             f"Console/Network Errors: {errors[:5]}"
