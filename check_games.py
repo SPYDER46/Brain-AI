@@ -46,7 +46,8 @@ def upload_to_slack(file_path, comment):
 
     headers = {"Authorization": f"Bearer {SLACK_BOT_TOKEN}"}
     size = os.path.getsize(file_path)
-    base = "https://slack.com"
+    base = "https://slack.com" + "/api/"
+
 
     # 1. Get upload URL
     r1 = requests.get(
