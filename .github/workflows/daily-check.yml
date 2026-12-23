@@ -1,0 +1,31 @@
+name: Daily Unity WebGL Health Check
+on:
+  schedule:
+    - cron: '30 2 * * *'  # Runs daily at 8:00 AM IST
+  workflow_dispatch:       # Lets you trigger a test run manually anytime
+
+jobs:
+  check-games:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies & Chromium
+        run: |
+          pip install playwright openai requests
+          playwright install chromium --with-deps
+      - name: Run 50-game agent check
+        env:
+          OPENAI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: python check_games.py
+      - name: Upload failure screenshots & CSV report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webgl-health-report
+          path: |
+            daily_report.csv
+            failures/
