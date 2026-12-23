@@ -11,32 +11,36 @@ SLACK_BOT_TOKEN = os.environ.get("SLACK_BOT_TOKEN")
 SLACK_CHANNEL_ID = os.environ.get("SLACK_CHANNEL_ID")
 
 SYSTEM_PROMPT = """
-You are a QA agent verifying Unity WebGL games. Inspect the screenshot FIRST, then check console/network errors.
+You are a QA agent verifying Unity WebGL games from screenshots.
 Return ONLY valid JSON:
 {
   "status": "PASS" | "FAIL" | "NEEDS_PLAY_CLICK",
   "click_xy": [x, y] or null,
-  "reason": "1 short sentence explaining visual load/connection state"
+  "reason": "1 short sentence describing what is visible on screen"
 }
 Rules:
-- PASS if the screenshot clearly shows the game's main menu, lobby, betting/game UI, or active gameplay (even if minor background 404s or console warnings exist).
+- PASS if the screenshot clearly shows the game's main menu, lobby, betting/game UI, or active gameplay.
 - NEEDS_PLAY_CLICK ONLY if a 'Play' or 'Start' button is visibly blocking the game from loading, and provide pixel [x, y] center.
 - FAIL ONLY if the screenshot shows a stuck loading bar, blank/black/frozen screen, WebGL crash banner, or a visible server connection/timeout error popup.
 """
 
 def inspect_screen(page, errors):
     img_bytes = page.screenshot(type="jpeg", quality=75)
-    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
+    models_to_try = [
+        "gemini-3.5-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-3.5-flash-lite",
+        "gemini-3-flash-preview",
+    ]
     last_err = None
 
-    for attempt in range(3):
-        model_name = models_to_try[attempt % len(models_to_try)]
+    for attempt, model_name in enumerate(models_to_try):
         try:
             res = client.models.generate_content(
                 model=model_name,
                 contents=[
                     types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
-                    f"Console/Network Errors: {errors[:5]}"
+                    "Inspect this screenshot and classify the game load state."
                 ],
                 config=types.GenerateContentConfig(
                     system_instruction=SYSTEM_PROMPT,
@@ -47,7 +51,7 @@ def inspect_screen(page, errors):
             return json.loads(res.text)
         except Exception as e:
             last_err = e
-            time.sleep(3 * (attempt + 1))
+            time.sleep(5 * (attempt + 1))
 
     raise last_err
 
