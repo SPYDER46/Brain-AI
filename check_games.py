@@ -1,10 +1,9 @@
-import os, csv, json, time, math, requests
+import os, csv, json, time, math, re, requests
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 from google import genai
 from google.genai import types
-from urllib.parse import urljoin
 
 client = genai.Client()  # Automatically reads GEMINI_API_KEY from environment
 SLACK_BOT_TOKEN = os.environ.get("SLACK_BOT_TOKEN")
@@ -19,8 +18,8 @@ Return ONLY valid JSON:
   "reason": "1 short sentence describing what is visible on screen"
 }
 Rules:
-- PASS if the screenshot clearly shows the game's main menu, lobby, betting/game UI, or active gameplay.
-- NEEDS_PLAY_CLICK ONLY if a 'Play' or 'Start' button is visibly blocking the game from loading, and provide pixel [x, y] center.
+- NEEDS_PLAY_CLICK if a button like 'Play', 'Enter', 'Enter Game', 'Start', 'Continue', or 'Tap to Start' is visibly blocking entry into the game/lobby, and provide its exact pixel center [x, y] (viewport is 960x540).
+- PASS if the screenshot clearly shows the game's main menu, lobby, betting/game UI, or active gameplay without a blocking entry button.
 - FAIL ONLY if the screenshot shows a stuck loading bar, blank/black/frozen screen, WebGL crash banner, or a visible server connection/timeout error popup.
 """
 
@@ -64,8 +63,6 @@ def upload_to_slack(file_path, comment):
     size = os.path.getsize(file_path)
     api_prefix = "/api/"
     base = "https://slack.com" + api_prefix
-
-
 
     # 1. Get upload URL
     r1 = requests.get(
@@ -135,24 +132,32 @@ def check_single_game(game):
         )
         page = browser.new_page(viewport={"width": 960, "height": 540})
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        page.on("requestfailed", lambda req: errors.append(f"Failed: {req.url}"))
+        page.on("requestfailed", lambda req: errors.append(f"Failed: {req.url}") if "favicon" not in req.url else None)
 
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
+
+            # 1. Auto-click common HTML entry buttons ("Play", "Enter", "Enter Game", "Start", "Continue")
+            entry_pattern = re.compile(r"^\s*(play|enter(\s+game)?|start(\s+game)?|continue|launch)\s*$", re.I)
             for frame in page.frames:
-                btn = frame.locator("button, a, [role='button']").filter(has_text="Play").first
+                btn = frame.locator("button, a, [role='button']").filter(has_text=entry_pattern).first
                 if btn.count() > 0 and btn.is_visible():
                     btn.click(timeout=3000)
                     break
 
+            # 2. Wait for Unity WebGL bundle download & server handshake
             page.wait_for_timeout(18000)
             verdict = inspect_screen(page, errors)
 
-            if verdict["status"] == "NEEDS_PLAY_CLICK" and verdict.get("click_xy"):
-                x, y = verdict["click_xy"]
-                page.mouse.click(x, y)
-                page.wait_for_timeout(15000)
-                verdict = inspect_screen(page, errors)
+            # 3. Up to 2 rounds of Vision AI canvas clicks (handles "Play" -> loads -> "Enter Game" inside Unity canvas)
+            for _ in range(2):
+                if verdict["status"] == "NEEDS_PLAY_CLICK" and verdict.get("click_xy"):
+                    x, y = verdict["click_xy"]
+                    page.mouse.click(x, y)
+                    page.wait_for_timeout(12000)
+                    verdict = inspect_screen(page, errors)
+                else:
+                    break
 
             page.screenshot(path=shot_path, type="jpeg", quality=80)
 
@@ -178,8 +183,8 @@ def main():
     with open("games.csv") as f:
         games = list(csv.DictReader(f))
 
-    # Keep max_workers=3 to stay comfortably within Gemini free-tier rate limits
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    # Keep max_workers=2 when running 50 games to stay comfortably within Gemini free-tier rate limits
+    with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(check_single_game, games))
 
     passed = [r for r in results if r["status"] == "PASS"]
