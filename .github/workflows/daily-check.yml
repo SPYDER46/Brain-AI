@@ -1,8 +1,6 @@
 name: Daily Unity WebGL Health Check
 on:
-  schedule:
-    - cron: '17 4 * * *'  # Runs daily at 8:17 AM Dubai time (04:17 UTC)
-  workflow_dispatch:       # Lets you trigger a test run manually anytime
+  workflow_dispatch:       # Triggered at 8:00 AM Dubai time sharp via cron-job.org
 
 jobs:
   check-games:
